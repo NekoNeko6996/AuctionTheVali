@@ -1,0 +1,28 @@
+tạo 1 game đấu giá "AuctionTheVali" dựa trên nó theo yêu cầu sau:
+- triển khai trên nền tảng php + html + bootstrap,...
+- vali có kích thước 10x12 ô
+- mutiplayer tối đa 4 người, không cần tài khoản, chỉ cần nhập tên, có thể tạo sảnh, mời người chơi qua mã hoặc tham gia qua mã sảnh
+- sảnh sẽ có các cấp độ, cấp độ càng cao giá trị vali càng lớn và phí vào sảnh càng cao, giá tiền mua gợi ý cũng tăng theo
+- danh sách các khối là các món đồ(sẽ có kích thước là các ô 2x1, 3x3,... và có giá cố định)
+- có các gợi ý xoay quanh nhóm món đồ, số lượng thuộc loại, hé lộ viền của 1 nhóm vài món hoặc toàn bộ(tùy theo cấp độ gợi ý)
+- mỗi người sẽ có 1 sanh sách các gợi ý đã nhận được, tự động tính toán và đưa đề xuất khoản giá(từ tối thiểu đến tối đa) của các ô đã có thông tin
+- món đồ có thể hiển thị bằng nhiều cách tùy theo gợi ý 
+  - chủng loại(thực phẩm, hàng tiêu dùng, quần áo, đồ công nghệ, thiết bị điện tử)
+  - đường nét
+  - phẩm chất(xanh lá -> xanh dương -> tím -> vàng -> đỏ)
+- tùy chất lượng mà gợi ý có thể hé lộ 1, 2 hoặc 3(chủng loại, đường nét, phẩm chất) và kèm theo số lượng 1, 2, 3, hoặc nhiều món hoặc thuộc chủng loại nhất đinh, phẩm chất.
+- tôi muốn người chơi khi nhập tên vào sẽ được nhận khoản tín dụng ban đầu.
+- luật chơi:
+  - sẽ có 4 vòng
+  - mỗi vòng sẽ có 3 giai đoạn
+    1. mua gợi ý, mỗi người sẽ được đề xuất 3 gợi ý ngẫu nhiên có giá bằng nhau(giá tùy thuộc cấp độ phòng)
+    - 2. phát gợi ý, phát ngẫu nhiên 1 gợi ý cho tất cả người chơi
+    - 3. đấu giá gợi ý, sẽ ngẫu nhiên đề xuất 3 gợi ý 4 người chơi sẽ thi nhau trả giá người trả giá cao nhất sẽ lấy được gợi ý đã trả giá, nếu bị người khác trả giá cao hơn có thể tiếp tục đưa ra giá cao hơn(khoản giá tăng thêm là cố định, cao thấp tùy thuộc vào cấp độ phòng) hoặc trả giá gợi ý khác, có thể không trả giá(sẽ không nhận được gì)
+  - mỗi giai đoạn sẽ điếm ngược 15s để tổng kết giai đoạn
+  - từ giai đoạn 2 trở đi người chơi có thể nhấn đấu giá sớm(sẽ mất phí và phí sẽ giảm dần về các vòng sau, sau giai đoạn 4 sẽ tự động vào vòng đấu giá vali), người chơi nhấn đấu giá càn sớm sẽ nhận được số lượng gợi ý ngẫu nhiên càn nhiều(tối đa 3) và gợi ý này chỉ người nhấn đấu giá sớm được xem.
+  - ở vòng đấu giá vali người trả giá cao nhất sẽ có được vali đó, nếu không ai trả giá thì sẽ không ai nhận được vali, có thể nhập mức giá hoặc nhấn nút:
+    - giá thấp nhất(giá sàn hiện tại có thể trả, giá cao nhất hiện tại + khoản tối thiểu)
+    - + khoản tối thiểu(vd: 500.000, 1.000.000,..)
+  - sau đó nhấn trả giá, giá cùng tên sẽ được đưa lên bảng xếp hạng bên cạnh vali
+ý tường về luật chơi cùng thông tin được tham khảo từ event Trùm đấu giá trong Game ZZZ
+tôi muốn đây là 1 trò chơi giải trí, không cần lưu dữ liệu phức tạp nhưng cần tính ổn định nhất là ở đồng bộ thời gian và tranh chấp khi mua gợi ý hoặc đấu giá vali.
