@@ -819,7 +819,7 @@ button, input, select { font-family: inherit; }
 .timer-box.urgent .timer-num { color: #ffc2c2; }
 .timer-box.extended { border-color: rgba(232, 189, 108, 0.65); box-shadow: 0 0 0 3px rgba(232, 189, 108, 0.12); }
 
-/* Lưới 2 cột: vali bên trái, bảng điều khiển + gợi ý + món đã biết bên phải */
+/* Lưới 2 cột: vali ngang bên trái, bảng điều khiển bên phải */
 .game-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
@@ -830,12 +830,15 @@ button, input, select { font-family: inherit; }
 .area-side { min-width: 0; display: flex; flex-direction: column; gap: 0.9rem; }
 
 @media (min-width: 761px) {
+    .game-grid {
+        grid-template-columns: minmax(0, min(58%, max(380px, calc((100vh - 310px) * 1.2 + 55px)))) minmax(0, 1fr);
+    }
     .area-board { position: sticky; top: 0.85rem; align-self: start; }
     .area-board .board-panel {
-        width: min(100%, max(420px, calc((100vh - 175px) * 0.8333)));
-        margin-inline: auto;
+        width: 100%;
     }
 }
+
 
 /* --------------------------------------------------------------------------
    Bàn vali 10×12
@@ -847,13 +850,15 @@ button, input, select { font-family: inherit; }
 .board-estimate {
     flex: 0 1 auto;
     min-width: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    align-items: center;
     gap: 0.06rem;
     padding: 0.48rem 0.72rem 0.5rem;
     border-radius: 14px;
     border: 1px solid rgba(232, 189, 108, 0.32);
-    background: linear-gradient(140deg, rgba(232, 189, 108, 0.16), rgba(232, 189, 108, 0.03));
     text-align: right;
 }
 .board-estimate .be-label {
@@ -890,14 +895,14 @@ button, input, select { font-family: inherit; }
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px rgba(0, 0, 0, 0.4);
 }
 .board-grid {
-    --cols: 10;
-    --rows: 12;
+    --cols: 12;
+    --rows: 10;
     position: relative;
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
     gap: 2px;
-    aspect-ratio: 10 / 12;
+    aspect-ratio: var(--cols) / var(--rows);
     width: 100%;
     border-radius: 14px;
     padding: 4px;
@@ -988,7 +993,7 @@ button, input, select { font-family: inherit; }
     box-shadow: 0 0 10px color-mix(in srgb, var(--q, var(--gold)) 35%, transparent), inset 0 0 10px color-mix(in srgb, var(--q, var(--gold)) 18%, transparent);
     transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
-.board-grid .qcell:hover { z-index: 4; transform: scale(1.08); box-shadow: 0 0 0 2px var(--q, var(--gold)), 0 8px 20px rgba(0, 0, 0, 0.5); }
+.board-grid .qcell:hover { z-index: 4; box-shadow: 0 0 0 2px var(--q, var(--gold)), 0 8px 20px rgba(0, 0, 0, 0.5); }
 
 /* Nhấp nháy nhẹ các món / ô vừa được gợi ý mới nhất hé lộ */
 @keyframes latestPulse {
@@ -998,7 +1003,7 @@ button, input, select { font-family: inherit; }
 .board-grid .tile.is-latest, .board-grid .qcell.is-latest { --pulse: var(--q, var(--gold-bright)); z-index: 2; animation: latestPulse 1.05s ease-in-out 3; }
 .known-row.is-latest { animation: latestPulse 1.05s ease-in-out 3; }
 
-.board-grid .tile:hover { z-index: 3; transform: scale(1.06); box-shadow: 0 0 0 2px var(--gold-bright), 0 10px 24px rgba(0, 0, 0, 0.5); }
+.board-grid .tile:hover { z-index: 3; box-shadow: 0 0 0 2px var(--gold-bright), 0 10px 24px rgba(0, 0, 0, 0.5); }
 .board-grid .tile.line-only:hover { box-shadow: 0 0 0 2px var(--gold-bright), 0 10px 24px rgba(0, 0, 0, 0.5); }
 
 .board-empty-note { font-size: 0.78rem; color: var(--muted-2); text-align: center; padding: 0.55rem 0.2rem 0.1rem; }
@@ -1066,7 +1071,7 @@ button, input, select { font-family: inherit; }
    -------------------------------------------------------------------------- */
 
 .phase-panel { padding: 1.05rem 1.1rem 1rem; }
-.phase-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem; }
+.phase-head { display: flex; align-items: flex-start; flex-direction: column; justify-content: space-between; margin-bottom: 0.85rem; }
 .phase-title { font-family: var(--font-display); font-size: 1.42rem; font-weight: 800; color: var(--cream); margin: 0.12rem 0 0.15rem; line-height: 1.15; }
 .phase-sub { font-size: 0.84rem; color: var(--muted); margin: 0; }
 .phase-count { font-size: 0.74rem; color: var(--muted); white-space: nowrap; padding-top: 0.2rem; }
@@ -1191,7 +1196,7 @@ button, input, select { font-family: inherit; }
 .early-active-banner svg { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; margin-top: 0.1rem; color: #f0b6ff; }
 .early-active-banner b { color: #fff; }
 
-.ready-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px solid var(--line-soft); }
+.ready-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; padding-top: 0.8rem; margin-top: 0.8rem; border-top: 1px solid var(--line-soft); }
 .ready-info { font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 .ready-dots { display: inline-flex; gap: 0.22rem; }
 .ready-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
@@ -1616,4 +1621,119 @@ button, input, select { font-family: inherit; }
     .info-edge-label {
         font-size: 0.66rem;
     }
+}
+
+
+/* --------------------------------------------------------------------------
+   Tooltip hover tức thì & popup danh sách vật phẩm khớp ô
+   -------------------------------------------------------------------------- */
+
+.board-grid [data-cell-key] {
+    cursor: pointer;
+}
+.board-grid .tile:focus-visible {
+    z-index: 4;
+    outline: 2px solid var(--gold-bright);
+    outline-offset: 1px;
+    transform: scale(1.06);
+}
+
+.board-tooltip {
+    --tt-accent: var(--gold);
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1038;
+    width: max-content;
+    max-width: min(296px, calc(100vw - 20px));
+    padding: 0.7rem 0.8rem 0.6rem;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--tt-accent) 52%, transparent);
+    border-left: 3px solid var(--tt-accent);
+    background: linear-gradient(160deg, rgba(20, 46, 38, 0.98), rgba(8, 22, 18, 0.98));
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58);
+    color: var(--text);
+    font-size: 0.8rem;
+    pointer-events: none;
+    display: none;
+}
+.board-tooltip.is-open {
+    display: block;
+}
+.board-tooltip .tt-head {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.5rem;
+}
+.board-tooltip .tt-ico {
+    width: 34px;
+    height: 34px;
+}
+.board-tooltip .tt-title-wrap {
+    min-width: 0;
+}
+.board-tooltip .tt-title {
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--cream);
+    line-height: 1.25;
+}
+.board-tooltip .tt-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin-top: 0.25rem;
+}
+.board-tooltip .tt-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.16rem 0.65rem;
+    margin: 0;
+    padding-top: 0.42rem;
+    border-top: 1px solid var(--line-soft);
+    font-size: 0.75rem;
+}
+.board-tooltip .tt-grid dt {
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+}
+.board-tooltip .tt-grid dd {
+    margin: 0;
+    text-align: right;
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.board-tooltip .tt-price {
+    color: var(--gold-bright);
+    font-weight: 800;
+}
+.board-tooltip .tt-foot {
+    margin-top: 0.45rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--line-soft);
+    font-size: 0.68rem;
+    color: var(--muted-2);
+    text-align: center;
+}
+
+.match-intro {
+    align-items: center;
+}
+.match-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+.match-row-taken td {
+    opacity: 0.5;
+}
+.match-taken-tag {
+    margin-left: 0.35rem;
+    font-size: 0.62rem;
+    padding: 0.08rem 0.4rem;
+    vertical-align: middle;
 }

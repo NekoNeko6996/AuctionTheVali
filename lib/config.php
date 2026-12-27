@@ -11,8 +11,8 @@ const ATV_START_CREDIT = 600000000;      // 500.000.000₫ tín dụng ban đầ
 const ATV_MAX_PLAYERS = 4;
 const ATV_MIN_PLAYERS = 1;               // vẫn cho phép chơi thử một mình
 const ATV_ROUNDS = 4;
-const ATV_COLS = 10;
-const ATV_ROWS = 12;
+const ATV_COLS = 12;
+const ATV_ROWS = 10;
 const ATV_CELLS = 120;
 
 const ATV_PHASE_MS = 15000;              // 15 giây cho mỗi giai đoạn

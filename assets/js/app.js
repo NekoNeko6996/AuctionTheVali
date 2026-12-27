@@ -291,6 +291,376 @@
         infoOpen: false
     };
 
+    var boardCellMap = {};
+    var tipEl = null;
+    var tipActiveEl = null;
+    var cellModalEl = null;
+
+    // Kiểm tra tên field kích thước và cách tính giá theo sảnh trong CATALOG / renderCatalog của app.js nếu khác.
+    function getItemSize(cat) {
+        if (!cat) return null;
+        var w = num(cat.w || cat.width);
+        var h = num(cat.h || cat.height);
+        return (w > 0 && h > 0) ? { w: w, h: h } : null;
+    }
+
+    function getItemPrice(typeId, exactPrice) {
+        if (exactPrice !== undefined && exactPrice !== null && num(exactPrice) > 0) {
+            return num(exactPrice);
+        }
+        var g = state && state.game ? state.game : null;
+        if (g && g.prices && g.prices[typeId] !== undefined) {
+            return num(g.prices[typeId]);
+        }
+        var cat = CATALOG[typeId];
+        if (cat && cat.price !== undefined && num(cat.price) > 0) {
+            return num(cat.price);
+        }
+        return null;
+    }
+
+    function registerBoardCell(key, data) {
+        boardCellMap[key] = data;
+        return key;
+    }
+
+    function resolveCellMeta(raw) {
+        var g = state && state.game ? state.game : null;
+        var isFinished = !!(g && g.phase === 'finished');
+        var known = (!isFinished && state && state.me && state.me.knownItems) ? state.me.knownItems : [];
+        var matched = null;
+
+        for (var i = 0; i < known.length; i++) {
+            var item = known[i];
+            if (raw.idx !== undefined && raw.idx !== null) {
+                if (item.idx !== undefined && item.idx !== null && num(item.idx) === num(raw.idx)) {
+                    matched = item;
+                    break;
+                }
+            } else if (num(item.row) === num(raw.row) && num(item.col) === num(raw.col)) {
+                matched = item;
+                break;
+            }
+        }
+
+        var full = !!raw.full;
+        var hasLine = full || !!raw.hasLine;
+        return {
+            idx: (raw.idx !== undefined && raw.idx !== null) ? num(raw.idx) : (matched && matched.idx !== undefined ? num(matched.idx) : null),
+            full: full,
+            hasLine: hasLine,
+            typeId: raw.typeId || (full && matched ? matched.typeId : ''),
+            category: raw.category || (matched ? matched.category : '') || '',
+            quality: raw.quality || (matched ? matched.quality : '') || '',
+            row: num(raw.row),
+            col: num(raw.col),
+            w: hasLine ? num(raw.w || (matched ? matched.w : 0)) : 0,
+            h: hasLine ? num(raw.h || (matched ? matched.h : 0)) : 0,
+            price: raw.price !== undefined ? num(raw.price) : (matched && matched.price !== undefined ? num(matched.price) : null),
+            min: (matched && matched.min !== undefined) ? num(matched.min) : null,
+            max: (matched && matched.max !== undefined) ? num(matched.max) : null
+        };
+    }
+
+    function accentColorForMeta(meta) {
+        if (meta.quality) return qualColor(meta.quality);
+        if (meta.category) return catColor(meta.category);
+        return '#e8bd6c';
+    }
+
+    function cellHeading(meta) {
+        if (meta.full && meta.typeId && CATALOG[meta.typeId]) return CATALOG[meta.typeId].name;
+        if (meta.category) return 'Món ' + catName(meta.category);
+        if (meta.hasLine) return 'Đường nét ' + meta.w + '×' + meta.h;
+        if (meta.quality) return 'Món phẩm chất ' + qualName(meta.quality);
+        return 'Vật phẩm chưa rõ';
+    }
+
+    function cellIconHtml(meta, cls) {
+        if (meta.full && meta.typeId && CATALOG[meta.typeId]) {
+            var cat = CATALOG[meta.typeId];
+            return '<span class="' + cls + ' q-' + esc(cat.quality || meta.quality) + '">' + icon(cat.icon) + '</span>';
+        }
+        if (meta.category && !meta.quality) {
+            return '<span class="' + cls + ' cat-ico" style="--kc:' + esc(catColor(meta.category)) + '">' + icon('cat-' + meta.category) + '</span>';
+        }
+        if (meta.category) {
+            return '<span class="' + cls + ' q-' + esc(meta.quality) + '">' + icon('cat-' + meta.category) + '</span>';
+        }
+        if (meta.hasLine) {
+            return '<span class="' + cls + ' line-ico">' + esc(meta.w + '×' + meta.h) + '</span>';
+        }
+        return '<span class="' + cls + ' qual-cell" style="--kc:' + esc(qualColor(meta.quality)) + '">1×1</span>';
+    }
+
+    function ensureBoardTooltip() {
+        if (tipEl && tipEl.isConnected) return tipEl;
+        tipEl = document.createElement('div');
+        tipEl.id = 'boardTooltip';
+        tipEl.className = 'board-tooltip';
+        tipEl.setAttribute('role', 'tooltip');
+        tipEl.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(tipEl);
+        return tipEl;
+    }
+
+    function buildTooltipHtml(meta) {
+        var pills = [];
+        if (meta.quality) {
+            pills.push('<span class="cat-pill" style="--pc:' + esc(qualColor(meta.quality)) + '">' + esc(qualName(meta.quality)) + '</span>');
+        }
+        if (meta.category) {
+            pills.push('<span class="cat-pill" style="--pc:' + esc(catColor(meta.category)) + '">' + esc(catName(meta.category)) + '</span>');
+        }
+
+        var rows = [];
+        if (meta.full && meta.price !== null) {
+            rows.push('<dt>Giá</dt><dd class="tt-price">' + esc(fmtVnd(meta.price)) + '</dd>');
+        } else if (meta.min !== null && meta.max !== null) {
+            rows.push('<dt>Ước tính</dt><dd class="tt-price">' + esc(fmtRangeVnd(meta.min, meta.max)) + '</dd>');
+        }
+        rows.push('<dt>Kích thước</dt><dd>' + esc(meta.hasLine ? (meta.w + '×' + meta.h) : 'Chưa rõ (ô 1×1)') + '</dd>');
+        rows.push('<dt>Vị trí</dt><dd>Ô (' + (meta.row + 1) + ',' + (meta.col + 1) + ')</dd>');
+
+        return '<div class="tt-head">' +
+            cellIconHtml(meta, 'known-ico tt-ico') +
+            '<div class="tt-title-wrap">' +
+            '<div class="tt-title">' + esc(cellHeading(meta)) + '</div>' +
+            (pills.length ? '<div class="tt-pills">' + pills.join('') + '</div>' : '') +
+            '</div>' +
+            '</div>' +
+            '<dl class="tt-grid">' + rows.join('') + '</dl>' +
+            '<div class="tt-foot">' + (meta.full ? 'Nhấn để xem chi tiết vật phẩm' : 'Nhấn để xem vật phẩm khớp') + '</div>';
+    }
+
+    function positionBoardTooltip(clientX, clientY, anchorEl) {
+        if (!tipEl || !tipEl.classList.contains('is-open')) return;
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        var rect = tipEl.getBoundingClientRect();
+        var pad = 10;
+        var gap = 14;
+        var left, top;
+
+        if (typeof clientX === 'number' && typeof clientY === 'number') {
+            left = clientX + gap;
+            top = clientY + gap;
+            if (left + rect.width > vw - pad) left = clientX - rect.width - gap;
+            if (top + rect.height > vh - pad) top = clientY - rect.height - gap;
+        } else if (anchorEl) {
+            var ar = anchorEl.getBoundingClientRect();
+            left = ar.left + (ar.width - rect.width) / 2;
+            top = ar.top - rect.height - 10;
+            if (top < pad) top = ar.bottom + 10;
+        } else {
+            return;
+        }
+
+        left = Math.max(pad, Math.min(left, vw - rect.width - pad));
+        top = Math.max(pad, Math.min(top, vh - rect.height - pad));
+        tipEl.style.left = Math.round(left) + 'px';
+        tipEl.style.top = Math.round(top) + 'px';
+    }
+
+    function showBoardTooltip(el, clientX, clientY) {
+        if (!el) return;
+        var key = el.getAttribute('data-cell-key');
+        var raw = key ? boardCellMap[key] : null;
+        if (!raw) {
+            hideBoardTooltip();
+            return;
+        }
+        var meta = resolveCellMeta(raw);
+        var tip = ensureBoardTooltip();
+        tip.style.setProperty('--tt-accent', accentColorForMeta(meta));
+        tip.innerHTML = buildTooltipHtml(meta);
+        tip.classList.add('is-open');
+        tip.setAttribute('aria-hidden', 'false');
+        tipActiveEl = el;
+        positionBoardTooltip(clientX, clientY, el);
+    }
+
+    function hideBoardTooltip() {
+        if (tipEl) {
+            tipEl.classList.remove('is-open');
+            tipEl.setAttribute('aria-hidden', 'true');
+        }
+        tipActiveEl = null;
+    }
+
+    function refreshBoardTooltip() {
+        if (!tipActiveEl) return;
+        if (!tipActiveEl.isConnected) {
+            hideBoardTooltip();
+            return;
+        }
+        var key = tipActiveEl.getAttribute('data-cell-key');
+        var raw = key ? boardCellMap[key] : null;
+        if (!raw || !tipEl || !tipEl.classList.contains('is-open')) {
+            hideBoardTooltip();
+            return;
+        }
+        var meta = resolveCellMeta(raw);
+        tipEl.style.setProperty('--tt-accent', accentColorForMeta(meta));
+        tipEl.innerHTML = buildTooltipHtml(meta);
+    }
+
+    function getMatchingCatalogItems(meta) {
+        if (meta.full && meta.typeId && CATALOG[meta.typeId]) {
+            var exactCat = CATALOG[meta.typeId];
+            var exactSize = getItemSize(exactCat);
+            return [{
+                id: meta.typeId,
+                cat: exactCat,
+                w: meta.w || (exactSize ? exactSize.w : 0),
+                h: meta.h || (exactSize ? exactSize.h : 0),
+                price: getItemPrice(meta.typeId, meta.price),
+                takenAt: null
+            }];
+        }
+
+        var takenMap = {};
+        var g = state && state.game ? state.game : null;
+        var isFinished = !!(g && g.phase === 'finished');
+        var known = (!isFinished && state && state.me && state.me.knownItems) ? state.me.knownItems : [];
+        for (var i = 0; i < known.length; i++) {
+            var k = known[i];
+            if (!k.full || !k.typeId) continue;
+            if (meta.idx !== null && k.idx !== undefined && num(k.idx) === meta.idx) continue;
+            takenMap[k.typeId] = { row: num(k.row) + 1, col: num(k.col) + 1 };
+        }
+
+        var out = [];
+        var ids = Object.keys(CATALOG);
+        for (var j = 0; j < ids.length; j++) {
+            var id = ids[j];
+            var cat = CATALOG[id];
+            if (!cat) continue;
+            if (meta.category && cat.category !== meta.category) continue;
+            if (meta.quality && cat.quality !== meta.quality) continue;
+
+            var sz = getItemSize(cat);
+            if (meta.hasLine && sz) {
+                var sameSize = (sz.w === meta.w && sz.h === meta.h) || (sz.w === meta.h && sz.h === meta.w);
+                if (!sameSize) continue;
+            }
+            out.push({
+                id: id,
+                cat: cat,
+                w: sz ? sz.w : 0,
+                h: sz ? sz.h : 0,
+                price: getItemPrice(id, null),
+                takenAt: takenMap[id] || null
+            });
+        }
+
+        out.sort(function (a, b) {
+            if (!!a.takenAt !== !!b.takenAt) return a.takenAt ? 1 : -1;
+            if (a.price !== null && b.price !== null && a.price !== b.price) return a.price - b.price;
+            return String(a.cat.name || '').localeCompare(String(b.cat.name || ''), 'vi');
+        });
+        return out;
+    }
+
+    function ensureCellMatchModal() {
+        if (cellModalEl && cellModalEl.isConnected) return cellModalEl;
+        cellModalEl = document.createElement('div');
+        cellModalEl.id = 'cellMatchModal';
+        cellModalEl.className = 'modal fade';
+        cellModalEl.tabIndex = -1;
+        cellModalEl.setAttribute('aria-labelledby', 'cellMatchTitle');
+        cellModalEl.setAttribute('aria-hidden', 'true');
+        cellModalEl.innerHTML =
+            '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">' +
+            '<div class="modal-content atv-modal">' +
+            '<div class="modal-header">' +
+            '<h5 class="modal-title" id="cellMatchTitle"></h5>' +
+            '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>' +
+            '</div>' +
+            '<div class="modal-body" id="cellMatchBody"></div>' +
+            '<div class="modal-footer">' +
+            '<button type="button" class="btn-atv-ghost btn-sm-atv" data-bs-dismiss="modal">Đóng</button>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
+        document.body.appendChild(cellModalEl);
+        return cellModalEl;
+    }
+
+    function openCellMatchModal(key) {
+        var raw = key ? boardCellMap[key] : null;
+        if (!raw) return;
+        var meta = resolveCellMeta(raw);
+        var items = getMatchingCatalogItems(meta);
+        var takenCount = items.filter(function (x) { return !!x.takenAt; }).length;
+        var remainCount = items.length - takenCount;
+
+        var modal = ensureCellMatchModal();
+        var titleEl = document.getElementById('cellMatchTitle');
+        var bodyEl = document.getElementById('cellMatchBody');
+        if (titleEl) {
+            titleEl.textContent = meta.full ? cellHeading(meta) : ('Vật phẩm khớp — ' + cellHeading(meta));
+        }
+
+        var chips = [];
+        chips.push('<span class="badge-atv dim">Ô (' + (meta.row + 1) + ',' + (meta.col + 1) + ')</span>');
+        chips.push('<span class="badge-atv dim">' + esc(meta.hasLine ? ('Kích thước ' + meta.w + '×' + meta.h) : 'Chưa rõ kích thước') + '</span>');
+        if (meta.category) {
+            chips.push('<span class="cat-pill" style="--pc:' + esc(catColor(meta.category)) + '">' + esc(catName(meta.category)) + '</span>');
+        }
+        if (meta.quality) {
+            chips.push('<span class="cat-pill" style="--pc:' + esc(qualColor(meta.quality)) + '">' + esc(qualName(meta.quality)) + '</span>');
+        }
+        if (meta.full && meta.price !== null) {
+            chips.push('<span class="badge-atv">' + esc(fmtVnd(meta.price)) + '</span>');
+        } else if (meta.min !== null && meta.max !== null) {
+            chips.push('<span class="badge-atv">Ước tính: ' + esc(fmtRangeVnd(meta.min, meta.max)) + '</span>');
+        }
+
+        var countText = meta.full
+            ? 'Đã biết <b>chính xác</b> vật phẩm'
+            : (takenCount > 0
+                ? 'Khớp <b>' + items.length + '</b> vật phẩm (<b>' + remainCount + '</b> chưa lộ)'
+                : 'Khớp <b>' + items.length + '</b> vật phẩm');
+
+        var hasPrices = items.some(function (x) { return x.price !== null; });
+        var rowsHtml = items.map(function (entry) {
+            var c = entry.cat;
+            var dim = (entry.w && entry.h) ? (entry.w + '×' + entry.h + ' <small>(' + (entry.w * entry.h) + ' ô)</small>') : '—';
+            var takenTag = entry.takenAt
+                ? ' <span class="badge-atv dim match-taken-tag">Đã lộ ô (' + entry.takenAt.row + ',' + entry.takenAt.col + ')</span>'
+                : '';
+            return '<tr class="' + (entry.takenAt ? 'match-row-taken' : '') + '">' +
+                '<td><div class="cat-item-cell">' +
+                '<span class="cat-item-ico q-' + esc(c.quality) + '">' + icon(c.icon) + '</span>' +
+                '<span class="cat-item-name">' + esc(c.name) + takenTag + '</span>' +
+                '</div></td>' +
+                '<td><span class="cat-pill" style="--pc:' + esc(catColor(c.category)) + '">' + esc(catName(c.category)) + '</span></td>' +
+                '<td><span class="cat-pill" style="--pc:' + esc(qualColor(c.quality)) + '">' + esc(qualName(c.quality)) + '</span></td>' +
+                '<td class="cat-size">' + dim + '</td>' +
+                (hasPrices ? '<td class="cat-price">' + (entry.price !== null ? esc(fmtVnd(entry.price)) : '—') + '</td>' : '') +
+                '</tr>';
+        }).join('');
+
+        if (bodyEl) {
+            bodyEl.innerHTML =
+                '<div class="catalog-intro match-intro">' +
+                '<div class="match-chips">' + chips.join('') + '</div>' +
+                '<div class="catalog-total">' + countText + '</div>' +
+                '</div>' +
+                (items.length
+                    ? '<div class="catalog-table-wrap table-responsive"><table class="table catalog-table align-middle">' +
+                      '<thead><tr><th>Vật phẩm</th><th>Chủng loại</th><th>Phẩm chất</th><th>Kích thước</th>' +
+                      (hasPrices ? '<th class="text-end">Giá</th>' : '') +
+                      '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+                    : '<div class="empty-note">Không tìm thấy vật phẩm phù hợp trong danh mục.</div>');
+        }
+
+        if (window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modal).show();
+        }
+    }
+
     /* Lưu trữ cục bộ an toàn */
     function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
     function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } }
@@ -627,6 +997,7 @@
 
 
     function renderBoard(board, opts) {
+        boardCellMap = {};
         opts = opts || {};
         var cols = board.cols || 10;
         var rows = board.rows || 12;
@@ -677,7 +1048,22 @@
             desc.push('Ô (' + (it.row + 1) + ',' + (it.col + 1) + ')');
 
             var style = 'grid-column:' + (it.col + 1) + ' / span ' + it.w + ';grid-row:' + (it.row + 1) + ' / span ' + it.h + ';';
-            return '<div class="' + cls.join(' ') + '" style="' + style + '" title="' + esc(desc.join(' • ')) + '" tabindex="0" role="img" aria-label="' + esc(desc.join(', ')) + '">' + inner + '</div>';
+            
+            var tkey = registerBoardCell('t:' + (it.idx !== undefined ? it.idx : (it.row + ':' + it.col)), {
+                idx: it.idx,
+                full: !!it.full,
+                hasLine: true,
+                typeId: it.typeId || '',
+                category: it.category || '',
+                quality: it.quality || '',
+                row: it.row,
+                col: it.col,
+                w: it.w,
+                h: it.h,
+                price: it.price !== undefined ? it.price : null
+            });
+
+            return '<div class="' + cls.join(' ') + '" style="' + style + '" data-cell-key="' + esc(tkey) + '" tabindex="0" role="button" aria-label="' + esc(desc.join(', ')) + '">' + inner + '</div>';
         }).join('');
 
         var overlays = qualityCells.map(function (qc) {
@@ -696,7 +1082,16 @@
             var qstyle = 'grid-column:' + (qc.col + 1) + ' / span 1;grid-row:' + (qc.row + 1) + ' / span 1;'
                 + (c ? '--cc:' + esc(catColor(c)) + ';' : '');
             var inner = c ? '<span class="qcell-cat-ico">' + icon('cat-' + c) + '</span>' : '';
-            return '<div class="' + qcls + '" style="' + qstyle + '" title="' + esc(qdesc) + '" tabindex="0" role="img" aria-label="' + esc(qdesc) + '">' + inner + '</div>';
+            
+            var qkey = registerBoardCell('q:' + qc.row + ':' + qc.col, {
+                full: false,
+                hasLine: false,
+                category: c,
+                quality: q,
+                row: qc.row,
+                col: qc.col
+            });
+            return '<div class="' + qcls + '" style="' + qstyle + '" data-cell-key="' + esc(qkey) + '" tabindex="0" role="button" aria-label="' + esc(qdesc) + '">' + inner + '</div>';
         }).join('');
 
         return '<div class="board-frame"><div class="board-grid" style="--cols:' + cols + ';--rows:' + rows + '">' + tiles + overlays + '</div></div>';
@@ -986,10 +1381,11 @@
         var est = me.estimate || { min: 0, max: 0, knownMin: 0, knownMax: 0, bandMin: 0, bandMax: 0 };
         var tip = 'Ước tính tự động từ các gợi ý bạn đang có. Vali nằm trong khoảng công bố của sảnh: '
             + fmtShort(est.bandMin) + ' – ' + fmtShort(est.bandMax) + '.';
-        return '<div class="board-estimate" title="' + esc(tip) + '">' +
-            '<div class="be-label">' + icon('spark') + ' Định giá tự động</div>' +
-            '<div class="be-range">' + fmtRangeVnd(est.min, est.max) + '</div>' +
-            '<div class="be-sub">Phần đã biết: <b>' + fmtRangeVnd(est.knownMin, est.knownMax) + '</b></div>' +
+        return '<div class="d-flex flex-row w-100 gap-1"><div class="board-estimate">' +
+                '<div class="be-label">' + ' Giá trị vali tham khảo</div>' +
+                '<div class="be-range">' + fmtRangeVnd(est.knownMin, est.knownMax) + '</div>' +
+                '</div>' + 
+                renderEarlyCard() + 
             '</div>';
     }
 
@@ -999,8 +1395,6 @@
         var knownCount = num(me.knownCount);
         return '<section class="panel board-panel" id="slotBoard">' +
             '<div class="board-head">' +
-            '<div class="board-title-wrap"><div class="eyebrow">Vali ' + (g.board.cols || 10) + '×' + (g.board.rows || 12) + ' • ' + esc(lv.name) + '</div>' +
-            '<h2 class="panel-title" style="margin-top:0.25rem">' + icon('bag') + ' Bàn soi vali</h2></div>' +
             renderBoardEstimate() +
             '</div>' +
             renderBoard(g.board) +
@@ -1038,26 +1432,10 @@
                 'Giai đoạn hiện tại khép lại sau ít giây nữa — cả phòng vào thẳng <b>vòng đấu giá vali</b>.</div></div>';
         }
         if (!early.available) return '';
-
-        var steps = (early.schedule || []).map(function (s) {
-            var cls = 'early-step' + (s.current ? ' current' : (s.round < g.round ? ' past' : ''));
-            return '<div class="' + cls + '"><b>Vòng ' + s.round + (s.current ? ' • nay' : '') + '</b>' + fmtShort(s.fee) + ' • ' + s.hints + ' gợi ý</div>';
-        }).join('');
         var fee = num(early.feeNow), hintsN = num(early.hintsNow);
-        return '<div class="early-card">' +
-            '<div class="eyebrow">Chỉ 1 lần mỗi ván</div>' +
-            '<h3>' + icon('bolt') + ' Đấu giá sớm</h3>' +
-            '<p class="early-desc">Trả phí để nhận ngay <b>' + hintsN + ' gợi ý riêng tư</b> (chỉ bạn thấy), rồi cả phòng rời giai đoạn hiện tại sau tối đa ' + (EARLY_CUT_MS / 1000).toString().replace('.', ',') + ' giây để vào thẳng vòng đấu giá vali. Kích hoạt càng sớm, càng nhiều gợi ý!</p>' +
-            '<div class="early-schedule">' + steps + '</div>' +
-            '<div class="early-actions">' +
-            (early.canAfford
-                ? '<button type="button" class="btn-atv-gold" data-action="earlyAsk">' + icon('bolt') + ' Kích hoạt • ' + fmtVnd(fee) + '</button>'
-                : '<button type="button" class="btn-atv-gold" disabled>' + icon('bolt') + ' Kích hoạt • ' + fmtVnd(fee) + '</button>') +
-            '<span class="early-note">' + (early.canAfford
-                ? 'Tín dụng của bạn: ' + fmtVnd(me.credits)
-                : 'Bạn không đủ tín dụng cho phí đấu giá sớm (' + fmtVnd(fee) + ').') + '</span>' +
-            '</div>' +
-            '</div>';
+        return (early.canAfford
+                ? '<button type="button" class="btn-atv-gold" data-action="earlyAsk">' + icon('bolt') + ' Chốt sổ trước ' + fmtVnd(fee) + '</button>'
+                : '<button type="button" class="btn-atv-gold" disabled>' + icon('bolt') + ' Kích hoạt • ' + fmtVnd(fee) + '</button>');
     }
 
     function renderHintBuyPanel() {
@@ -1088,11 +1466,9 @@
         }).join('');
 
         return '<section class="panel phase-panel" id="slotPhase" data-phase-panel="hint_buy">' +
-            '<div class="phase-head"><div>' +
-            '<div class="eyebrow">Vòng ' + g.round + ' / ' + ROUNDS + ' • Giai đoạn 1/3</div>' +
+            '<div class="phase-head"><div class="w-100 d-flex flex-column gap-1">' +
             '<h2 class="phase-title">Mua gợi ý riêng</h2>' +
             '<p class="phase-sub">Chọn tối đa <b>1</b> trong 3 gợi ý đề xuất. Gợi ý đã mua chỉ mình bạn nhìn thấy.</p>' +
-            '</div><div class="phase-count">Giá mỗi gợi ý<br><b>' + fmtVnd(hb.price) + '</b></div></div>' +
             '<div class="offer-list">' + cards + '</div>' +
             (hb.bought ? '<div class="tiny muted" style="margin-top:0.65rem">Bạn đã mua gợi ý trong vòng này. Gợi ý được thêm vào danh sách bên phải và các ô liên quan đã được đánh dấu trên vali.</div>' : '') +
             renderReadyBar(g) +
@@ -1116,14 +1492,12 @@
             rangeLine = '<div class="tiny muted" style="margin-top:0.55rem">Theo các gợi ý bạn đang có, nhóm món này có giá trị <b style="color:var(--gold-bright)">' + fmtRangeVnd(logged.groupMin, logged.groupMax) + '</b>.</div>';
         }
         return '<section class="panel phase-panel" id="slotPhase" data-phase-panel="public">' +
-            '<div class="phase-head"><div>' +
-            '<div class="eyebrow">Vòng ' + g.round + ' / ' + ROUNDS + ' • Giai đoạn 2/3</div>' +
+            '<div class="phase-head"><div class="w-100 d-flex flex-column gap-1">' +
             '<h2 class="phase-title">Gợi ý chung</h2>' +
             '<p class="phase-sub">Một gợi ý miễn phí vừa được hé lộ cho <b>tất cả</b> người chơi.</p>' +
             '</div></div>' +
             (pub ? bigHintCard(pub) : '<div class="empty-note">Đang phát gợi ý chung…</div>') +
             rangeLine +
-            renderEarlyCard() +
             renderReadyBar(g) +
             '</section>';
     }
@@ -1134,7 +1508,6 @@
         var earlyUsed = !!(g.early && g.early.used);
         var auExts = num(au.extensions), auMaxExt = num(au.maxExtensions) || MAX_EXT;
         var auPips = '';
-        for (var ep = 0; ep < auMaxExt; ep++) auPips += '<i class="ext-pip' + (ep < auExts ? ' on' : '') + '"></i>';
         var lotsHtml = (au.lots || []).map(function (lot, idx) {
             var p = lot.preview;
             var hasBid = num(lot.currentBid) > 0;
@@ -1172,16 +1545,10 @@
         }).join('');
 
         return '<section class="panel phase-panel" id="slotPhase" data-phase-panel="auction">' +
-            '<div class="phase-head"><div>' +
-            '<div class="eyebrow">Vòng ' + g.round + ' / ' + ROUNDS + ' • Giai đoạn 3/3</div>' +
+            '<div class="phase-head"><div class="w-100 d-flex flex-column gap-1">' +
             '<h2 class="phase-title">Đấu giá gợi ý</h2>' +
-            '<p class="phase-sub">Ai giữ giá cao nhất mỗi gợi ý khi hết giờ sẽ nhận gợi ý đó. Bạn có thể giữ giá nhiều gợi ý nếu đủ tín dụng.</p>' +
-            '</div><div class="phase-count">Bước giá<br><b>+' + fmtVnd(au.step) + '</b></div></div>' +
             '<div class="lot-list">' + lotsHtml + '</div>' +
-            '<div class="tiny muted" style="margin-top:0.6rem">Tiền trả giá được giữ ngay khi bạn dẫn đầu và <b style="color:var(--cream)">hoàn lại toàn bộ</b> nếu có người vượt giá. Hết giờ, tiền của người dẫn đầu được dùng để mua gợi ý.</div>' +
-            '<div class="anti-snipe-note">' + icon('shield') + '<span>Chống “bắn tỉa”: có người trả giá trong ' + Math.round(ANTI_SNIPE_MS / 1000) + ' giây cuối sẽ cộng thêm ' + Math.round(EXTEND_MS / 1000) + ' giây (tối đa ' + auMaxExt + ' lần).</span>' +
             '<span class="ext-pips" title="Đã dùng ' + auExts + '/' + auMaxExt + ' lần gia hạn">' + auPips + '</span></div>' +
-            renderEarlyCard() +
             renderReadyBar(g) +
             '</section>';
     }
@@ -1323,10 +1690,9 @@
 
         var exts = num(f.extensions), maxExt = num(f.maxExtensions) || MAX_EXT;
         var pips = '';
-        for (var i = 0; i < maxExt; i++) pips += '<i class="ext-pip' + (i < exts ? ' on' : '') + '"></i>';
 
         return '<section class="panel bid-panel" id="slotBid" data-phase-panel="final" aria-live="polite">' +
-            '<div class="phase-head" style="margin-bottom:0.5rem"><div>' +
+            '<div class="phase-head" style="margin-bottom:0.5rem"><div class="w-100 d-flex flex-column gap-1">' +
             '<div class="eyebrow">Vòng cuối • Tất cả người chơi</div>' +
             '<h2 class="phase-title">Đấu giá vali</h2>' +
             '</div></div>' +
@@ -1362,8 +1728,6 @@
             '<button type="submit" id="finalSubmitBtn" class="btn-atv-gold btn-lg-atv btn-block-atv"' + (locked ? ' disabled' : '') + '>' + icon('send') + ' ' + (f.isLeader ? 'Bạn đang dẫn đầu' : 'Trả giá ' + (draftNum > 0 ? fmtVnd(draftNum) : fmtVnd(f.minNext))) + '</button>' +
             '<div class="' + inlineCls + '" id="bidInlineHint" role="status">' + inline + '</div>' +
             '</form>' +
-
-            '<div class="anti-snipe-note">' + icon('shield') + '<span>Chống “bắn tỉa”: trả giá trong ' + Math.round(ANTI_SNIPE_MS / 1000) + ' giây cuối sẽ cộng thêm ' + Math.round(EXTEND_MS / 1000) + ' giây (tối đa ' + maxExt + ' lần).</span>' +
             '<span class="ext-pips" title="Đã dùng ' + exts + '/' + maxExt + ' lần gia hạn">' + pips + '</span></div>' +
             '</section>';
     }
@@ -1581,6 +1945,7 @@
         seenHintsReady = true;
         syncTimerDom();
         syncInfoDrawerDom();
+        refreshBoardTooltip();
     }
 
     function syncInfoDrawerDom() {
@@ -2314,6 +2679,14 @@
 
     function onClick(ev) {
         var t = ev.target;
+
+        var cellEl = ev.target && ev.target.closest ? ev.target.closest('.board-grid [data-cell-key]') : null;
+        if (cellEl) {
+            hideBoardTooltip();
+            openCellMatchModal(cellEl.getAttribute('data-cell-key'));
+            return;
+        }
+
         var btn = (t && t.closest) ? t.closest('[data-action]') : null;
         if (!btn || btn.disabled) return;
         var action = btn.getAttribute('data-action') || '';
@@ -2471,6 +2844,15 @@
     }
 
     function onKeydown(ev) {
+        var activeEl = document.activeElement;
+        if ((ev.key === 'Enter' || ev.key === ' ') && activeEl && activeEl.matches && activeEl.matches('.board-grid [data-cell-key]')) {
+            ev.preventDefault();
+            hideBoardTooltip();
+            openCellMatchModal(activeEl.getAttribute('data-cell-key'));
+            return;
+        }
+
+
         if (ev.key === 'Escape' && ui.infoOpen) {
             ui.infoOpen = false;
             syncInfoDrawerDom();
@@ -2502,6 +2884,31 @@
         window.addEventListener('pageshow', function (ev) {
             if (ev.persisted && roomCode && token) pollNow(true);
         });
+
+        document.addEventListener('pointerover', function (ev) {
+            if (ev.pointerType === 'touch') return;
+            var cell = ev.target && ev.target.closest ? ev.target.closest('.board-grid [data-cell-key]') : null;
+            if (cell) showBoardTooltip(cell, ev.clientX, ev.clientY);
+        });
+        document.addEventListener('pointermove', function (ev) {
+            if (ev.pointerType === 'touch' || !tipActiveEl) return;
+            positionBoardTooltip(ev.clientX, ev.clientY, tipActiveEl);
+        });
+        document.addEventListener('pointerout', function (ev) {
+            if (!tipActiveEl) return;
+            var rel = ev.relatedTarget;
+            if (!rel || !tipActiveEl.contains(rel)) hideBoardTooltip();
+        });
+        document.addEventListener('focusin', function (ev) {
+            var cell = ev.target && ev.target.matches && ev.target.matches('.board-grid [data-cell-key]') ? ev.target : null;
+            if (cell) showBoardTooltip(cell, null, null);
+        });
+        document.addEventListener('focusout', function (ev) {
+            if (tipActiveEl && ev.target === tipActiveEl) hideBoardTooltip();
+        });
+        window.addEventListener('scroll', hideBoardTooltip, true);
+        window.addEventListener('resize', hideBoardTooltip);
+
     }
 
     /* ---------------------------------------------------------------------- */
